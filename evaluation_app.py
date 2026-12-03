@@ -4,7 +4,12 @@ import inspect
 import gradio as gr
 import requests
 import pandas as pd
+import sys
 import time
+
+# Emoji in log output must not crash on Windows consoles
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 from langchain_core.messages import HumanMessage
 from agent import build_graph, extract_final_answer, message_text
 
@@ -167,9 +172,8 @@ with gr.Blocks() as demo:
     gr.Markdown(
         """
         **Instructions:**
-        1.  Please clone this space, then modify the code to define your agent's logic, the tools, the necessary packages, etc ...
-        2.  Log in to your Hugging Face account using the button below. This uses your HF username for submission.
-        3.  Click 'Run Evaluation & Submit All Answers' to fetch questions, run your agent, submit answers, and see the score.
+        1.  On a Hugging Face Space: log in with the button below. Locally: set `HF_USERNAME` and `AGENT_CODE_URL` in `.env`.
+        2.  Click 'Run Evaluation & Submit All Answers' to fetch questions, run your agent, submit answers, and see the score.
         ---
         **Disclaimers:**
         Once clicking on the "submit button, it can take quite some time ( this is the time for the agent to go through all the questions).
@@ -177,16 +181,24 @@ with gr.Blocks() as demo:
         """
     )
 
-    gr.LoginButton()
+    # OAuth only works on a Space; locally the username comes from HF_USERNAME.
+    ON_SPACE = bool(os.getenv("SPACE_ID"))
+    if ON_SPACE:
+        gr.LoginButton()
+    else:
+        gr.Markdown(f"Running locally. Submitting as **{os.getenv('HF_USERNAME') or '(HF_USERNAME not set)'}**.")
 
-    run_button = gr.Button("Run Evaluation & Submit All Answers")
+    run_button = gr.Button("Run Evaluation & Submit All Answers", variant="primary")
 
     status_output = gr.Textbox(label="Run Status / Submission Result", lines=5, interactive=False)
     # Removed max_rows=10 from DataFrame constructor
     results_table = gr.DataFrame(label="Questions and Agent Answers", wrap=True)
 
+    def run_local():
+        return run_and_submit_all(None)
+
     run_button.click(
-        fn=run_and_submit_all,
+        fn=run_and_submit_all if ON_SPACE else run_local,
         outputs=[status_output, results_table]
     )
 
@@ -212,4 +224,4 @@ if __name__ == "__main__":
     print("-"*(60 + len(" App Starting ")) + "\n")
 
     print("Launching Gradio Interface for Basic Agent Evaluation...")
-    demo.launch(debug=True, share=False)
+    demo.launch(debug=True, share=False, inbrowser=True)
