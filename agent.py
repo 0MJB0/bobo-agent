@@ -708,36 +708,42 @@ def _require_env(name: str) -> str:
 
 
 # build the vector store (Supabase + pgvector)
-EMBEDDING_MODEL = os.environ.get(
-    "EMBEDDING_MODEL", "sentence-transformers/all-mpnet-base-v2"
-)  # dim=768, must match the vector size in the Supabase table
-SUPABASE_TABLE = os.environ.get("SUPABASE_TABLE", "documents2")
-SUPABASE_QUERY_NAME = os.environ.get("SUPABASE_QUERY_NAME", "match_documents_2")
+# The retriever adds the most similar stored question (with its answer) to the context.
+# It helps on the benchmark but not in open chat; USE_RETRIEVER=false skips it entirely,
+# so no embedding model or Supabase connection is needed.
+USE_RETRIEVER = os.environ.get("USE_RETRIEVER", "true").lower() == "true"
+vector_store = None
+if USE_RETRIEVER:
+    EMBEDDING_MODEL = os.environ.get(
+        "EMBEDDING_MODEL", "sentence-transformers/all-mpnet-base-v2"
+    )  # dim=768, must match the vector size in the Supabase table
+    SUPABASE_TABLE = os.environ.get("SUPABASE_TABLE", "documents2")
+    SUPABASE_QUERY_NAME = os.environ.get("SUPABASE_QUERY_NAME", "match_documents_2")
 
-# "local" runs the model on this machine (needs sentence-transformers + torch);
-# "api" uses the Hugging Face Inference API (needs HF_TOKEN, tiny memory footprint).
-EMBEDDING_BACKEND = os.environ.get("EMBEDDING_BACKEND", "").lower() or (
-    "local" if importlib.util.find_spec("sentence_transformers") else "api"
-)
-if EMBEDDING_BACKEND == "api":
-    from langchain_huggingface import HuggingFaceEndpointEmbeddings
-
-    embeddings = HuggingFaceEndpointEmbeddings(
-        model=EMBEDDING_MODEL, huggingfacehub_api_token=_require_env("HF_TOKEN")
+    # "local" runs the model on this machine (needs sentence-transformers + torch);
+    # "api" uses the Hugging Face Inference API (HF_TOKEN with Inference Providers credits).
+    EMBEDDING_BACKEND = os.environ.get("EMBEDDING_BACKEND", "").lower() or (
+        "local" if importlib.util.find_spec("sentence_transformers") else "api"
     )
-else:
-    from langchain_huggingface import HuggingFaceEmbeddings
+    if EMBEDDING_BACKEND == "api":
+        from langchain_huggingface import HuggingFaceEndpointEmbeddings
 
-    embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
-supabase: Client = create_client(
-    _require_env("SUPABASE_URL"), _require_env("SUPABASE_SERVICE_ROLE_KEY")
-)
-vector_store = SupabaseVectorStore(
-    client=supabase,
-    embedding=embeddings,
-    table_name=SUPABASE_TABLE,
-    query_name=SUPABASE_QUERY_NAME,
-)
+        embeddings = HuggingFaceEndpointEmbeddings(
+            model=EMBEDDING_MODEL, huggingfacehub_api_token=_require_env("HF_TOKEN")
+        )
+    else:
+        from langchain_huggingface import HuggingFaceEmbeddings
+
+        embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
+    supabase: Client = create_client(
+        _require_env("SUPABASE_URL"), _require_env("SUPABASE_SERVICE_ROLE_KEY")
+    )
+    vector_store = SupabaseVectorStore(
+        client=supabase,
+        embedding=embeddings,
+        table_name=SUPABASE_TABLE,
+        query_name=SUPABASE_QUERY_NAME,
+    )
 
 
 tools = [
@@ -893,6 +899,8 @@ def build_graph(provider: Optional[str] = None, model: Optional[str] = None):
 
     def retriever(state: MessagesState):
         """Retriever node"""
+        if vector_store is None:
+            return {"messages": [sys_msg] + state["messages"]}
         similar_question = vector_store.similarity_search(state["messages"][0].content)
 
         if similar_question:  # Check if the list is not empty

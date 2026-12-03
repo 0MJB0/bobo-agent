@@ -11,9 +11,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Public deployment: embeddings via the HF API (small memory), no code execution
+# Public deployment: no code execution, no retriever (no embedding model / Supabase needed)
 ENV PUBLIC_DEMO=true \
-    EMBEDDING_BACKEND=api \
+    USE_RETRIEVER=false \
     GRADIO_ANALYTICS_ENABLED=False \
     PYTHONUNBUFFERED=1
 

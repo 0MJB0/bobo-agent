@@ -45,7 +45,7 @@ Python 3.11 is recommended.
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-pip install sentence-transformers   # optional: run embeddings locally instead of via the HF API
+pip install sentence-transformers   # embeddings for the Supabase retriever
 ```
 
 The OCR tool also needs [Tesseract](https://github.com/tesseract-ocr/tesseract) installed.
@@ -66,7 +66,8 @@ cp .env.example .env
 | `GOOGLE_API_KEY` | [AI Studio](https://aistudio.google.com/apikey) key (Gemini) |
 | `TAVILY_API_KEY` | [Tavily](https://app.tavily.com) key (web search) |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | Supabase project URL and secret key |
-| `EMBEDDING_BACKEND` | `local` (sentence-transformers, needs PyTorch) or `api` (Hugging Face Inference API, needs `HF_TOKEN`); auto-detected if empty |
+| `USE_RETRIEVER` | `false` skips the Supabase example retriever (no embedding model or database needed) |
+| `EMBEDDING_BACKEND` | `local` (sentence-transformers, needs PyTorch) or `api` (Hugging Face Inference API, needs `HF_TOKEN` with paid credits); auto-detected if empty |
 | `PUBLIC_DEMO` | `true` for public deployments: disables code execution and restricts file access |
 
 ### LLM notes
@@ -95,14 +96,14 @@ python evaluation_app.py   # benchmark evaluation UI
 The repo includes a `Dockerfile` and a `render.yaml` Blueprint.
 
 1. On [render.com](https://render.com), choose **New → Blueprint** and select this repository.
-2. Fill in the secret values it asks for: `GROQ_API_KEY`, `TAVILY_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `HF_TOKEN` (a free *read* token from [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens)).
+2. Fill in the secret values it asks for: `GROQ_API_KEY` and `TAVILY_API_KEY`.
 3. Deploy. Every push to `main` redeploys automatically.
 
 The container runs in **public demo mode** (`PUBLIC_DEMO=true`):
 
 - the code-execution tool is disabled, because it runs inside the app process and could read the API keys;
 - tools may only read uploaded or downloaded files;
-- embeddings come from the Hugging Face Inference API (`EMBEDDING_BACKEND=api`), so PyTorch isn't needed and the app fits in the free 512 MB instance.
+- the Supabase retriever is off (`USE_RETRIEVER=false`): it only adds benchmark examples, and skipping it means no embedding model, no PyTorch and no database key on the server, so the app fits in the free 512 MB instance.
 
 Free instances sleep after 15 minutes without traffic; the first request after that takes about a minute.
 

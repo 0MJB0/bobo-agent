@@ -21,9 +21,3 @@ services:
         sync: false
       - key: TAVILY_API_KEY
         sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: HF_TOKEN
-        sync: false
