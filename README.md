@@ -1,0 +1,116 @@
+---
+title: Bobo
+emoji: 🤖
+colorFrom: indigo
+colorTo: blue
+sdk: gradio
+sdk_version: 6.33.0
+app_file: app.py
+pinned: false
+hf_oauth: true
+hf_oauth_expiration_minutes: 480
+---
+
+# 🤖 Bobo
+
+A tool-using AI assistant. Bobo reads your question, searches the web when needed, runs code, inspects files and images, and returns a short, precise answer.
+
+Built on LangGraph. The LLM provider and model are chosen in `.env`: local models via Ollama, Google Gemini, Groq, or any OpenAI-compatible API.
+
+## What it can do
+
+| Category | Tools |
+|---|---|
+| Search | Web (Tavily), Wikipedia, arXiv |
+| Code | Run Python, Bash, SQL, C, Java |
+| Files | CSV / Excel summaries, file download, OCR |
+| Images | Analysis, rotate/crop/filter, drawing, combining |
+| Math | Basic arithmetic, power, modulus, square root |
+
+## How it works
+
+```
+Question ─► retriever ─► assistant ⇄ tools ─► Answer
+```
+
+1. **retriever** – finds the most similar example in the Supabase vector store and adds it to the context.
+2. **assistant** – the LLM reads the question and the example, then answers or calls a tool.
+3. **tools** – the requested tool runs and its result goes back to the LLM. When the LLM stops calling tools, the answer is ready.
+
+## Setup
+
+Python 3.11 is recommended.
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+The OCR tool also needs [Tesseract](https://github.com/tesseract-ocr/tesseract) installed.
+
+### Environment variables
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Description |
+|---|---|
+| `LLM_PROVIDER` | `ollama`, `gemini`, `groq` or `openai` (any OpenAI-compatible API, e.g. OpenRouter) |
+| `LLM_MODEL` | Model name; leave empty for the provider default |
+| `LLM_FALLBACK_MODELS` | Models tried in order when the main one fails; `provider:model` for another provider |
+| `LLM_TIMEOUT` / `LLM_MAX_RETRIES` | Per-request timeout (seconds) and retries before moving to a fallback |
+| `OLLAMA_*` | Ollama server URL, context size, reasoning mode |
+| `GOOGLE_API_KEY` | [AI Studio](https://aistudio.google.com/apikey) key (Gemini) |
+| `TAVILY_API_KEY` | [Tavily](https://app.tavily.com) key (web search) |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | Supabase project URL and secret key |
+
+### LLM notes
+
+- **Ollama** – free and unlimited, runs on your machine: install [Ollama](https://ollama.com) and `ollama pull <model>`. The agent sends long prompts (tool definitions + search results), so it needs a model that fits fully in GPU memory with a large context; small GPUs will be slow.
+- **Gemini** – the free tier is limited per model per day; list several models in `LLM_FALLBACK_MODELS` to spread the quota.
+
+### Supabase
+
+1. Create a Supabase project and run [`supabase_setup.sql`](supabase_setup.sql) in the **SQL Editor**.
+2. Load the example question store (embeddings are precomputed):
+
+```bash
+python load_supabase.py
+```
+
+## Running
+
+```bash
+python app.py              # chat UI → http://localhost:7860
+python evaluation_app.py   # benchmark evaluation UI
+```
+
+## Deploying to a Hugging Face Space
+
+Every push to `main` is mirrored to the Space by GitHub Actions. In the GitHub repo settings, add:
+
+- **Secret** `HF_TOKEN` – a Hugging Face token with write access
+- **Variables** `HF_USERNAME`, `HF_SPACE` – the Space owner and name
+
+Also add the keys from `.env` under the Space's **Settings → Secrets**.
+
+## Project structure
+
+```
+├── app.py                 # Chat UI (Gradio)
+├── evaluation_app.py      # Benchmark evaluation UI
+├── agent.py               # Tools, LLM selection, LangGraph graph
+├── code_interpreter.py    # Multi-language code runner
+├── image_processing.py    # Image helpers
+├── system_prompt.txt      # System prompt
+├── supabase_setup.sql     # Table + search function
+├── load_supabase.py       # Loads data into Supabase
+├── supabase_docs.csv      # Example questions + embeddings
+└── metadata.jsonl         # Benchmark question data
+```
+
+## License
+
+[MIT](LICENSE)
