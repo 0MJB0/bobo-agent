@@ -6,3 +6,4 @@ __pycache__
 *.pyc
 supabase_docs.csv
 metadata.jsonl
+assets/screenshot.png

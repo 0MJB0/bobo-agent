@@ -13,6 +13,10 @@ hf_oauth_expiration_minutes: 480
 
 # 🤖 Bobo
 
+**[▶ Live demo](https://bobo-gz3g.onrender.com)** (free instance: the first load after a quiet period can take about a minute)
+
+![Bobo answering questions with web search and a math tool](assets/screenshot.png)
+
 A tool-using AI assistant. Bobo reads your question, searches the web when needed, runs code, inspects files and images, and returns a short, precise answer.
 
 Built on LangGraph. The LLM provider and model are chosen in `.env`: local models via Ollama, Google Gemini, Groq, or any OpenAI-compatible API.
