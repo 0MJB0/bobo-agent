@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple
 import gradio as gr
 from langchain_core.messages import HumanMessage
 
-from agent import build_graph, message_text
+from agent import build_graph, is_public_demo, message_text
 
 APP_TITLE = "Bobo"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -24,7 +24,9 @@ UPLOAD_TYPES = sorted(IMAGE_EXTS | TEXT_EXTS | {".csv", ".xlsx", ".xls", ".pdf",
 EXAMPLES = [
     {"text": "What are the 3 most populous cities in Turkey?", "display_text": "🌍  Most populous cities in Turkey"},
     {"text": "Find recent arXiv papers on LLM agents and summarize them", "display_text": "📚  Recent arXiv papers on LLM agents"},
-    {"text": "Use Python to compute the sum of all primes below 1000", "display_text": "🐍  Sum of primes below 1000"},
+    {"text": "Use Python to compute the sum of all primes below 1000", "display_text": "🐍  Sum of primes below 1000"}
+    if not is_public_demo() else
+    {"text": "Summarize the Wikipedia article on large language models", "display_text": "📖  What are large language models?"},
     {"text": "Who won the most recent Nobel Prize in Physics, and for what?", "display_text": "🏆  Latest Nobel Prize in Physics"},
 ]
 
@@ -60,6 +62,12 @@ footer { display: none !important; }
 """
 
 Message = Dict
+
+SUBTITLE = (
+    "Searches the web · reads your files · works with images"
+    if is_public_demo()
+    else "Searches the web · runs code · reads your files"
+)
 
 
 # ---------- helpers ----------
@@ -221,7 +229,7 @@ def build_ui() -> gr.Blocks:
             f"""<div id="header">
                 <img src="{logo}" alt="Bobo"/>
                 <div><h1>{APP_TITLE}</h1>
-                <p>Searches the web · runs code · reads your files</p></div>
+                <p>{SUBTITLE}</p></div>
                 <span class="badge">{model_label()}</span>
             </div>"""
         )
@@ -271,8 +279,10 @@ def build_ui() -> gr.Blocks:
 if __name__ == "__main__":
     build_ui().launch(
         server_name="0.0.0.0",
+        # Render and similar hosts tell the app which port to use
+        server_port=int(os.environ["PORT"]) if os.environ.get("PORT") else None,
         show_error=True,
-        inbrowser=True,
+        inbrowser=not os.environ.get("PORT"),
         theme=THEME,
         css=CSS,
         allowed_paths=[os.path.join(BASE_DIR, "assets")],

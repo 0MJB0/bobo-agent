@@ -1,4 +1,5 @@
 import os
+import importlib.util
 from dotenv import load_dotenv
 from typing import List, Dict, Any, Optional
 import tempfile
@@ -24,7 +25,6 @@ from langchain_community.tools.tavily_search import TavilySearchResults
 from langchain_community.document_loaders import WikipediaLoader
 from langchain_community.document_loaders import ArxivLoader
 from langgraph.prebuilt import ToolNode, tools_condition
-from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import SupabaseVectorStore
 from langchain_core.messages import SystemMessage, HumanMessage
 from langchain_core.tools import tool
@@ -245,6 +245,24 @@ def square_root(a: float) -> float | complex:
 ### =============== DOCUMENT PROCESSING TOOLS =============== ###
 
 
+def is_public_demo() -> bool:
+    """PUBLIC_DEMO=true hardens the agent for a public deployment."""
+    return os.environ.get("PUBLIC_DEMO", "false").lower() == "true"
+
+
+def _temp_path(filename: str) -> str:
+    """A path inside the temp dir; the name can't escape it (no '../' or absolute paths)."""
+    return os.path.join(tempfile.gettempdir(), os.path.basename(filename))
+
+
+def _readable_path(path: str) -> str:
+    """In public demo mode, only files in the temp dir (uploads/downloads) may be read."""
+    real = os.path.realpath(path)
+    if is_public_demo() and not real.startswith(os.path.realpath(tempfile.gettempdir()) + os.sep):
+        raise PermissionError("only uploaded or downloaded files can be read")
+    return real
+
+
 @tool
 def save_and_read_file(content: str, filename: Optional[str] = None) -> str:
     """
@@ -259,7 +277,7 @@ def save_and_read_file(content: str, filename: Optional[str] = None) -> str:
         temp_file = tempfile.NamedTemporaryFile(delete=False, dir=temp_dir)
         filepath = temp_file.name
     else:
-        filepath = os.path.join(temp_dir, filename)
+        filepath = _temp_path(filename)
 
     with open(filepath, "w") as f:
         f.write(content)
@@ -284,12 +302,10 @@ def download_file_from_url(url: str, filename: Optional[str] = None) -> str:
             if not filename:
                 filename = f"downloaded_{uuid.uuid4().hex[:8]}"
 
-        # Create temporary file
-        temp_dir = tempfile.gettempdir()
-        filepath = os.path.join(temp_dir, filename)
+        filepath = _temp_path(filename)
 
         # Download the file
-        response = requests.get(url, stream=True)
+        response = requests.get(url, stream=True, timeout=30)
         response.raise_for_status()
 
         # Save the file
@@ -312,7 +328,7 @@ def extract_text_from_image(image_path: str) -> str:
     """
     try:
         # Open the image
-        image = Image.open(image_path)
+        image = Image.open(_readable_path(image_path))
 
         # Extract text from the image
         text = pytesseract.image_to_string(image)
@@ -333,7 +349,7 @@ def analyze_csv_file(file_path: str, query: str) -> str:
     """
     try:
         # Read the CSV file
-        df = pd.read_csv(file_path)
+        df = pd.read_csv(_readable_path(file_path))
 
         # Run various analyses based on the query
         result = f"CSV file loaded with {len(df)} rows and {len(df.columns)} columns.\n"
@@ -360,7 +376,7 @@ def analyze_excel_file(file_path: str, query: str) -> str:
     """
     try:
         # Read the Excel file
-        df = pd.read_excel(file_path)
+        df = pd.read_excel(_readable_path(file_path))
 
         # Run various analyses based on the query
         result = (
@@ -698,7 +714,21 @@ EMBEDDING_MODEL = os.environ.get(
 SUPABASE_TABLE = os.environ.get("SUPABASE_TABLE", "documents2")
 SUPABASE_QUERY_NAME = os.environ.get("SUPABASE_QUERY_NAME", "match_documents_2")
 
-embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
+# "local" runs the model on this machine (needs sentence-transformers + torch);
+# "api" uses the Hugging Face Inference API (needs HF_TOKEN, tiny memory footprint).
+EMBEDDING_BACKEND = os.environ.get("EMBEDDING_BACKEND", "").lower() or (
+    "local" if importlib.util.find_spec("sentence_transformers") else "api"
+)
+if EMBEDDING_BACKEND == "api":
+    from langchain_huggingface import HuggingFaceEndpointEmbeddings
+
+    embeddings = HuggingFaceEndpointEmbeddings(
+        model=EMBEDDING_MODEL, huggingfacehub_api_token=_require_env("HF_TOKEN")
+    )
+else:
+    from langchain_huggingface import HuggingFaceEmbeddings
+
+    embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
 supabase: Client = create_client(
     _require_env("SUPABASE_URL"), _require_env("SUPABASE_SERVICE_ROLE_KEY")
 )
@@ -733,6 +763,11 @@ tools = [
     generate_simple_image,
     combine_images,
 ]
+
+# Code runs inside this process and could read the API keys, so a public
+# deployment must not offer it.
+if is_public_demo():
+    tools = [t for t in tools if t.name != "execute_code_multilang"]
 
 
 DEFAULT_MODELS = {
